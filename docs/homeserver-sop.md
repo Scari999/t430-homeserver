@@ -25,8 +25,9 @@ Rule: a VPN on Mint blocks access to the home network. Disconnect it or enable "
 | Nginx Proxy Manager | `http://akmon.local:81` | Installed, not in active use |
 | k3s API | `https://192.168.1.32:6443` | Used by `kubectl` on Mint |
 | Pi-hole | `http:/akmon.local:8081/admin` | DNS on port 53. Devices are pointed at `192.168.1.32` by hand |
+| FreshRSS | `http://192.168.1.32:8082` | RSS reader. Phone and tablet apps use `http://192.168.1.32:8082/api/greader.php` with the API password. LAN only |
 
-Containers (8): jellyfin, samba, npm, node-exporter, prometheus, grafana, portainer, pi-hole.
+Containers (9): jellyfin, samba, npm, node-exporter, prometheus, grafana, portainer, pi-hole, freshrss.
 
 ## 3. Where things live
 
@@ -39,9 +40,11 @@ Containers (8): jellyfin, samba, npm, node-exporter, prometheus, grafana, portai
 | Prometheus config and data | `/srv/prometheus/config/prometheus.yml`, `/srv/prometheus/data`. Repo copy of the config: `ansible/files/prometheus.yml` |
 | Grafana data | `/srv/grafana/data` (owned by UID 472, do not change) |
 | k3s kubeconfig | `/etc/rancher/k3s/k3s.yaml` (on Mint: `~/.kube/config`) |
-| Playbooks (on Mint) | `~/t430-homeserver/ansible/` (`site.yml`, `k3s.yml`, `portainer.yml`) |
+| Playbooks (on Mint) | `~/t430-homeserver/ansible/` (`site.yml`, `k3s.yml`, `portainer.yml`, `freshrss.yml`) |
 | Pi-hole compose file and '.env' | `~/homeserver/pihole/` |
 | Pi-hole data | `/srv/pihole/etc-pihole` |
+| FreshRSS compose file and `.env` | `~/homeserver/freshrss/` |
+| FreshRSS data | `/srv/freshrss/data` (owned by www-data, UID 33; the `cache` folder inside is rebuilt automatically) and `/srv/freshrss/extensions` |
 | Backup repository (on the G72) | `/srv/backup/akmon` |
 | Backup password and settings | `/etc/restic/` (`password`, `restic.env`), SSH key `/root/.ssh/akmon-backup` |
 | Backup script and units | `/usr/local/sbin/restic-backup.sh`, `/etc/systemd/system/restic-backup.service` and `.timer` |
@@ -84,6 +87,15 @@ Connect: `ssh boss@akmon.local` (or `ssh boss@192.168.1.32` if the name does not
 | `docker exec pihole pihole -g` | Update Pi-hole's blocklists (gravity) |
 | `nslookup doubleclick.net 192.168.1.32` | Test Pi-hole from another machine. A blocked domain returns `0.0.0.0` |
 
+### FreshRSS (on the T430, in `~/homeserver/freshrss`)
+
+| Command | What it does |
+|---|---|
+| `docker compose up -d` | Start, or apply a changed compose file (normally done by `freshrss.yml`) |
+| `docker exec --user www-data freshrss php ./app/actualize_script.php` | Refresh all feeds now |
+| `docker exec freshrss crontab -l` | Show the refresh schedule (minutes 13 and 43 of every hour) |
+| `docker logs --tail 30 freshrss` | Read the recent log. Feed warnings are marked `[warning]` |
+
 ### Kubernetes (on Mint; on the T430 prefix with `sudo k3s`)
 
 | Command | What it does |
@@ -103,7 +115,7 @@ Connect: `ssh boss@akmon.local` (or `ssh boss@192.168.1.32` if the name does not
 | `ansible-playbook -i hosts.ini site.yml -K` | Apply. `-K` asks for the `boss` sudo password |
 | `git add . && git commit -m "message" && git push` | Save changes to GitHub |
 
-Playbooks: `site.yml` (OS, Docker, fail2ban, lid-closing setting, stack), `k3s.yml` (Kubernetes), `portainer.yml` (Portainer and k3s agent), `backup-target.yml` (backup computer) and `backup.yml` (backups on the server).
+Playbooks: `site.yml` (OS, Docker, fail2ban, lid-closing setting, stack), `k3s.yml` (Kubernetes), `portainer.yml` (Portainer and k3s agent), `freshrss.yml` (FreshRSS), `backup-target.yml` (backup computer) and `backup.yml` (backups on the server).
 
 ### Backup and restore (on Mint unless noted)
 
@@ -181,6 +193,7 @@ Prevent surprises (not confirmed as configured in this build, check them):
 3. From Mint: `ssh-copy-id boss@akmon.local`. If a host key warning appears: `ssh-keygen -R akmon.local`.
 4. On the T430, recreate `~/homeserver/.env` containing `SAMBA_PASSWORD=...` (password from your password manager).
 4a. Recreate `~/homeserver/pihole/.env` containing `PIHOLE_PASSWORD=...`, copy `ansible/files/pihole-compose.yml` to `~/homeserver/pihole/docker-compose.yml`, create `/srv/pihole/etc-pihole`, and run `docker compose up -d` there.
+4b. Recreate `~/homeserver/freshrss/.env` containing `ADMIN_PASSWORD=...` and `ADMIN_API_PASSWORD=...` (letters and digits only, from your password manager), then on Mint run `ansible-playbook -i hosts.ini freshrss.yml -K`. FreshRSS starts empty: sign in and re-import your feeds from an OPML export, or restore `/srv/freshrss` from the backup (see section 10, the backup script change must be deployed first).
 5. On Mint: `cd ~/t430-homeserver/ansible`, then run `site.yml`, `k3s.yml` and `portainer.yml` in that order.
 5a. Backup computer: power on the G72. The backup repository is still on it. On the T430, put the saved backup password (password manager entry `Restic repository password - akmon backups (G72)`) into `/etc/restic/password`, root only. Never let Ansible create a new one for an existing repository: `sudo install -d -m 700 /etc/restic && sudo bash -c 'umask 077; read -rsp "Backup password: " p; echo; printf "%s" "$p" > /etc/restic/password'`
 5b. On Mint, in `~/t430-homeserver/ansible`, with the G72 on: `ansible-playbook -i hosts.ini backup.yml -K --tags keys` (creates a new SSH key and saves its public half to `files/akmon-backup.pub`), then `ansible-playbook -i hosts.ini backup-target.yml -K` (lets the G72 accept that key), then `ansible-playbook -i hosts.ini backup.yml -K`. Commit the new `files/akmon-backup.pub`.
@@ -214,5 +227,10 @@ Similarly can be done for the other rules.
 - **Pihole is deployed by hand, with no playbook.** Add a task or playbook for it.
 - **DNS depends on one machine.** If the T430 is off, devices pointed at Pi-hole lose name resolution. A second Pi-hole on another machine  would fix this.
 - **Router DNS is locked.** Devices are pointed at Pi-hole individually.
+- **FreshRSS data is not in the backup yet.** `ansible/files/restic-backup.sh` lists the `freshrss` container and `/srv/freshrss` (the `cache` folder is excluded), but `backup.yml` has not been run since that change. Until then only the compose file and `.env` are covered, through `~/homeserver`. After deploying: add `freshrss` to the stop and start commands in section 8 step 8, run a small restore test and record it in `docs/restore-test-report.md`.
+- **The FreshRSS feed list exists only inside FreshRSS.** Keep an OPML export (Subscription management, Import / export) until the backup is deployed.
+- **No alert if FreshRSS goes down.** An HTTP check would need a blackbox exporter, which is not installed.
+- **No keyword filters are set up in FreshRSS yet.**
+- **The FreshRSS API is plain HTTP and works only on the home network.** Remote access (Tailscale) is not set up.
 
 Passwords and tokens (Samba, Grafana admin, Portainer, Telegram bot token, Restic backup password) are not stored in this document or in git. Keep them in a password manager.

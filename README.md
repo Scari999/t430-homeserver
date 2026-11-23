@@ -33,17 +33,20 @@ rather than tutorial-only exposure.
 | node-exporter | Host-level hardware metrics | host network |
 | Portainer | Management UI for Docker and k3s | 9443 |
 | Pi-hole | DNS-level ad and tracker blocking | 53 (DNS), 8081 (web UI) |
+| FreshRSS | Self-hosted RSS reader with an API for phone apps | 8082 |
 
 All services are defined in [`docker-compose.yml`](docker-compose.yml) and
 deployed via Docker Compose. Portainer has its own compose file in [`ansible/files/portainer-compose.yml`](ansible/files/portainer-compose.yml).
+FreshRSS has its own compose file in [`ansible/files/freshrss-compose.yml`](ansible/files/freshrss-compose.yml).
 
 ## Provisioning (Ansible)
 
-The build is codified in three playbooks in [`ansible/`](ansible/):
+The build is codified in these playbooks in [`ansible/`](ansible/):
 
 - [`site.yml`](ansible/site.yml): OS hardening, Docker, fail2ban, lid-close setting, container stack
 - [`k3s.yml`](ansible/k3s.yml): single-node k3s cluster
 - [`portainer.yml`](ansible/portainer.yml): Portainer and its k3s agent
+- [`freshrss.yml`](ansible/freshrss.yml): FreshRSS container and its data folders
 
 Run from the control machine, in the `ansible/` folder:
 
@@ -58,6 +61,16 @@ Before the first run:
 - The Prometheus config is stored in
   [`ansible/files/prometheus.yml`](ansible/files/prometheus.yml) and still has to be
   copied to `/srv/prometheus/config/` by hand.
+
+## RSS reader (FreshRSS)
+
+FreshRSS collects articles from feeds sorted by interest (music, football and F1, tech and SRE, history and others) into one place. It runs as one container with SQLite, so it needs no database container. The image version is pinned in [`ansible/files/freshrss-compose.yml`](ansible/files/freshrss-compose.yml).
+
+- Web UI: `http://192.168.1.32:8082`. LAN only, nothing is exposed to the internet
+- Phone and tablet apps connect through the Google Reader-compatible API at `http://192.168.1.32:8082/api/greader.php`, with a separate API password
+- The admin and API passwords are read from `~/homeserver/freshrss/.env` on the server and are never committed
+- Feeds refresh twice an hour (built-in cron). Articles older than 2 weeks are purged, keeping at least 50 per feed
+- Deployed with [`ansible/freshrss.yml`](ansible/freshrss.yml). Data is in `/srv/freshrss/`
 
 ## Management UI (Portainer)
 
