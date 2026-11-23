@@ -6,13 +6,14 @@ set -a
 . /etc/restic/restic.env
 set +a
 
-CONTAINERS=(grafana jellyfin portainer npm pihole)
+CONTAINERS=(grafana jellyfin portainer npm pihole freshrss)
 K3S_UNIT=k3s
 BACKUP_PATHS=(
   /srv/grafana
   /srv/jellyfin/config
   /srv/npm
   /srv/pihole
+  /srv/freshrss
   /srv/portainer
   /home/boss/homeserver
   /etc/rancher/k3s
@@ -94,7 +95,7 @@ if systemctl is-active --quiet "$K3S_UNIT"; then
 fi
 
 log "restic backup"
-restic backup --tag nightly --exclude-caches "${BACKUP_PATHS[@]}"
+restic backup --tag nightly --exclude-caches --exclude /srv/freshrss/data/cache "${BACKUP_PATHS[@]}"
 
 start_services
 

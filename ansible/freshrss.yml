@@ -1,0 +1,47 @@
+---
+- name: Deploy FreshRSS
+  hosts: homeserver
+  become: yes
+
+  tasks:
+    - name: Create FreshRSS data directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: "33"
+        group: "33"
+        mode: '0775'
+      loop:
+        - /srv/freshrss
+        - /srv/freshrss/data
+        - /srv/freshrss/extensions
+
+    - name: Create FreshRSS project directory
+      file:
+        path: /home/boss/homeserver/freshrss
+        state: directory
+        owner: boss
+        group: boss
+
+    - name: Check that the .env file exists
+      stat:
+        path: /home/boss/homeserver/freshrss/.env
+      register: env_file
+
+    - name: Stop if the .env file is missing
+      fail:
+        msg: "Create /home/boss/homeserver/freshrss/.env on akmon first (ADMIN_PASSWORD, ADMIN_API_PASSWORD). It is never committed."
+      when: not env_file.stat.exists
+
+    - name: Deploy FreshRSS compose file
+      copy:
+        src: freshrss-compose.yml
+        dest: /home/boss/homeserver/freshrss/docker-compose.yml
+        owner: boss
+        group: boss
+        mode: '0644'
+
+    - name: Start FreshRSS
+      command: docker compose up -d
+      args:
+        chdir: /home/boss/homeserver/freshrss

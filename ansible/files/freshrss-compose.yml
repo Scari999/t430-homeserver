@@ -1,0 +1,28 @@
+services:
+  freshrss:
+    image: freshrss/freshrss:1.30.4
+    container_name: freshrss
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+    ports:
+      - "8082:80"
+    environment:
+      TZ: "Europe/Athens"
+      CRON_MIN: "13,43"
+      FRESHRSS_INSTALL: |-
+        --base-url http://192.168.1.32:8082
+        --default-user admin
+        --api-enabled
+        --language en
+      FRESHRSS_USER: |-
+        --user admin
+        --password ${ADMIN_PASSWORD}
+        --api-password ${ADMIN_API_PASSWORD}
+        --no-default-feeds
+        --language en
+    volumes:
+      - /srv/freshrss/data:/var/www/FreshRSS/data
+      - /srv/freshrss/extensions:/var/www/FreshRSS/extensions
