@@ -1,0 +1,32 @@
+---
+- name: Deploy status API
+  hosts: homeserver
+  become: yes
+
+  tasks:
+    - name: Create status API project directory
+      file:
+        path: /home/boss/homeserver/status-api
+        state: directory
+        owner: boss
+        group: boss
+
+    - name: Deploy status API compose file
+      copy:
+        src: status-api-compose.yml
+        dest: /home/boss/homeserver/status-api/docker-compose.yml
+        owner: boss
+        group: boss
+        mode: '0644'
+
+    - name: Pull the status API image
+      command: docker compose pull
+      args:
+        chdir: /home/boss/homeserver/status-api
+      when: not ansible_check_mode
+
+    - name: Start status API
+      command: docker compose up -d
+      args:
+        chdir: /home/boss/homeserver/status-api
+      when: not ansible_check_mode

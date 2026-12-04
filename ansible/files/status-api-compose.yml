@@ -1,0 +1,14 @@
+services:
+  status-api:
+    image: ghcr.io/scari999/homelab-status-api:fec1af30db394e32dbbafa1dc22225870e7e9361
+    container_name: status-api
+    restart: unless-stopped
+    ports:
+      - "192.168.1.32:8000:8000"
+    environment:
+      PROMETHEUS_URL: "http://192.168.1.32:9090"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
